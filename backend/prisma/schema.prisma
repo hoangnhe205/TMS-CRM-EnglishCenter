@@ -1,0 +1,759 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS (UPPER_SNAKE_CASE per Spec Section 3)
+// ==========================================
+
+enum UserRole {
+  ADMIN
+  DIRECTOR
+  SALES
+  ACADEMIC
+  TEACHER
+  ACCOUNTANT
+  STUDENT
+  PARENT
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+}
+
+enum TeacherEmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  INACTIVE
+}
+
+enum ParentRelationship {
+  FATHER
+  MOTHER
+  GUARDIAN
+}
+
+enum LeadSource {
+  FACEBOOK
+  ZALO
+  WEBSITE
+  WALK_IN
+  REFERRAL
+  OTHER
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum InteractionType {
+  CALL
+  MESSAGE
+  MEETING
+  EMAIL
+}
+
+enum StudentStatus {
+  ACTIVE
+  PAUSED
+  INACTIVE
+}
+
+enum CourseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ClassStatus {
+  PLANNED
+  OPEN
+  FINISHED
+  CANCELLED
+}
+
+enum RoomType {
+  PHYSICAL
+  ONLINE
+}
+
+enum RoomStatus {
+  AVAILABLE
+  MAINTENANCE
+}
+
+enum SessionType {
+  REGULAR
+  MAKEUP
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  DONE
+  CANCELLED
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  TRANSFERRED
+  COMPLETED
+  CANCELLED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  EXCUSED
+  ABSENT
+  LATE
+}
+
+enum AssessmentType {
+  QUIZ
+  MIDTERM
+  FINAL
+  OTHER
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  VIETQR
+  VNPAY
+  MOMO
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum SettlementStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum SettingDataType {
+  STRING
+  NUMBER
+  BOOLEAN
+  JSON
+}
+
+enum StudentRequestType {
+  PAUSE
+  TRANSFER
+  COMPLAINT
+  OTHER
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum TeacherLeaveRequestType {
+  LEAVE
+  MAKEUP
+  SUBSTITUTE
+}
+
+enum RefundRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  ZALO_ZNS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+// ==========================================
+// NHOM 1: TAI KHOAN & NHAN SU (3 bang)
+// ==========================================
+
+model User {
+  UserID       BigInt     @id @default(autoincrement()) @map("UserID")
+  Username     String     @unique(map: "uq_users_username") @map("Username") @db.VarChar(100)
+  PasswordHash String     @map("PasswordHash") @db.VarChar(255)
+  FullName     String     @map("FullName") @db.VarChar(150)
+  Email        String     @unique(map: "uq_users_email") @map("Email") @db.VarChar(150)
+  Phone        String?    @map("Phone") @db.VarChar(20)
+  Role         UserRole   @map("Role")
+  Status       UserStatus @default(ACTIVE) @map("Status")
+  CreatedAt    DateTime   @default(now()) @map("CreatedAt")
+
+  // Relations
+  TeacherProfile              Teacher?
+  StudentProfile              Student?
+  ParentLinks                 StudentParent[]      @relation("ParentUser")
+  AssignedLeads               Lead[]               @relation("SalesLeads")
+  Interactions                Interaction[]        @relation("SalesInteractions")
+  MarkedAttendances           Attendance[]         @relation("AttendanceMarker")
+  SalesInvoices               Invoice[]            @relation("SalesInvoices")
+  ConfirmedPayments           Payment[]            @relation("PaymentConfirmer")
+  ApprovedPayrolls            Payroll[]            @relation("PayrollApprover")
+  SalesCommissions            Commission[]         @relation("SalesCommissions")
+  ApprovedCommissions         Commission[]         @relation("CommissionApprover")
+  UpdatedSettings             SystemSetting[]      @relation("SettingUpdater")
+  AuditLogs                   AuditLog[]
+  SubmittedStudentRequests    StudentRequest[]     @relation("StudentRequestSubmitter")
+  ReviewedStudentRequests     StudentRequest[]     @relation("StudentRequestReviewer")
+  ReviewedTeacherLeaveReqs    TeacherLeaveRequest[] @relation("TeacherLeaveReviewer")
+  RequestedRefunds            RefundRequest[]      @relation("RefundRequester")
+  ProcessedRefunds            RefundRequest[]      @relation("RefundProcessor")
+  Notifications               Notification[]
+
+  @@map("Users")
+}
+
+model Teacher {
+  TeacherID        BigInt                  @id @default(autoincrement()) @map("TeacherID")
+  UserID           BigInt                  @unique(map: "uq_teachers_user_id") @map("UserID")
+  Specialization   String                  @map("Specialization") @db.VarChar(255)
+  HourlyRate       Decimal                 @map("HourlyRate") @db.Decimal(15, 2)
+  EmploymentStatus TeacherEmploymentStatus @default(ACTIVE) @map("EmploymentStatus")
+  JoinedAt         DateTime                @map("JoinedAt") @db.Date
+
+  // Relations
+  User                      User                  @relation(fields: [UserID], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_teachers_user")
+  Classes                   Class[]
+  Schedules                 Schedule[]
+  GradedScores              Score[]
+  Payrolls                  Payroll[]
+  LeaveRequests             TeacherLeaveRequest[] @relation("LeaveTeacher")
+  SubstituteLeaveRequests   TeacherLeaveRequest[] @relation("SubstituteTeacher")
+
+  @@map("Teachers")
+}
+
+model StudentParent {
+  StudentParentID BigInt             @id @default(autoincrement()) @map("StudentParentID")
+  StudentID       BigInt             @map("StudentID")
+  ParentUserID    BigInt             @map("ParentUserID")
+  Relationship    ParentRelationship @map("Relationship")
+  IsPrimary       Boolean            @default(false) @map("IsPrimary")
+  CreatedAt       DateTime           @default(now()) @map("CreatedAt")
+
+  // Relations
+  Student    Student @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_student_parents_student")
+  ParentUser User    @relation("ParentUser", fields: [ParentUserID], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_student_parents_parent_user")
+
+  @@unique([StudentID, ParentUserID], map: "uq_student_parents_pair")
+  @@index([ParentUserID], map: "idx_student_parents_parent_user")
+  @@map("Student_Parents")
+}
+
+// ==========================================
+// NHOM 2: CRM & TUYEN SINH (3 bang)
+// ==========================================
+
+model Lead {
+  LeadID    BigInt     @id @default(autoincrement()) @map("LeadID")
+  FullName  String     @map("FullName") @db.VarChar(150)
+  Phone     String     @map("Phone") @db.VarChar(20)
+  Email     String?    @map("Email") @db.VarChar(150)
+  Source    LeadSource @map("Source")
+  Status    LeadStatus @default(NEW) @map("Status")
+  SalesID   BigInt?    @map("SalesID")
+  CreatedAt DateTime   @default(now()) @map("CreatedAt")
+
+  // Relations
+  Sales        User?         @relation("SalesLeads", fields: [SalesID], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_leads_sales")
+  Interactions Interaction[]
+  Student      Student?
+
+  @@index([Phone], map: "idx_leads_phone")
+  @@index([SalesID], map: "idx_leads_sales")
+  @@index([Status], map: "idx_leads_status")
+  @@map("Leads")
+}
+
+model Interaction {
+  InteractionID   BigInt          @id @default(autoincrement()) @map("InteractionID")
+  LeadID          BigInt          @map("LeadID")
+  SalesID         BigInt          @map("SalesID")
+  InteractionType InteractionType @map("InteractionType")
+  InteractionAt   DateTime        @default(now()) @map("InteractionAt")
+  Content         String          @map("Content") @db.Text
+  NextFollowUpAt  DateTime?       @map("NextFollowUpAt")
+
+  // Relations
+  Lead  Lead @relation(fields: [LeadID], references: [LeadID], onDelete: Restrict, onUpdate: Cascade, map: "fk_interactions_lead")
+  Sales User @relation("SalesInteractions", fields: [SalesID], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_interactions_sales")
+
+  @@index([LeadID], map: "idx_interactions_lead")
+  @@index([SalesID], map: "idx_interactions_sales")
+  @@map("Interactions")
+}
+
+model Student {
+  StudentID     BigInt        @id @default(autoincrement()) @map("StudentID")
+  UserID        BigInt?       @unique(map: "uq_students_user_id") @map("UserID")
+  LeadID        BigInt?       @unique(map: "uq_students_lead_id") @map("LeadID")
+  FullName      String        @map("FullName") @db.VarChar(150)
+  DateOfBirth   DateTime?     @map("DateOfBirth") @db.Date
+  Phone         String?       @map("Phone") @db.VarChar(20)
+  GuardianPhone String?       @map("GuardianPhone") @db.VarChar(20)
+  Status        StudentStatus @default(ACTIVE) @map("Status")
+
+  // Relations
+  User           User?            @relation(fields: [UserID], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_students_user")
+  Lead           Lead?            @relation(fields: [LeadID], references: [LeadID], onDelete: SetNull, onUpdate: Cascade, map: "fk_students_lead")
+  ParentLinks    StudentParent[]
+  Enrollments    Enrollment[]
+  Attendances    Attendance[]
+  Scores         Score[]
+  Invoices       Invoice[]
+  Requests       StudentRequest[]
+  RefundRequests RefundRequest[]
+
+  @@map("Students")
+}
+
+// ==========================================
+// NHOM 3: QUAN LY DAO TAO (7 bang)
+// ==========================================
+
+model Course {
+  CourseID      BigInt       @id @default(autoincrement()) @map("CourseID")
+  CourseCode    String       @unique(map: "uq_courses_code") @map("CourseCode") @db.VarChar(50)
+  CourseName    String       @map("CourseName") @db.VarChar(200)
+  Description   String?      @map("Description") @db.Text
+  TuitionFee    Decimal      @map("TuitionFee") @db.Decimal(15, 2)
+  TotalSessions Int          @map("TotalSessions")
+  DurationHours Decimal      @map("DurationHours") @db.Decimal(6, 2)
+  RateFactor    Decimal      @default(1.00) @map("RateFactor") @db.Decimal(5, 2)
+  Status        CourseStatus @default(ACTIVE) @map("Status")
+
+  // Relations
+  Classes  Class[]
+  Invoices Invoice[]
+
+  @@map("Courses")
+}
+
+model Class {
+  ClassID     BigInt      @id @default(autoincrement()) @map("ClassID")
+  CourseID    BigInt      @map("CourseID")
+  TeacherID   BigInt?     @map("TeacherID")
+  ClassCode   String      @unique(map: "uq_classes_code") @map("ClassCode") @db.VarChar(50)
+  StartDate   DateTime    @map("StartDate") @db.Date
+  EndDate     DateTime    @map("EndDate") @db.Date
+  MaxStudents Int         @map("MaxStudents")
+  Status      ClassStatus @default(PLANNED) @map("Status")
+
+  // Relations
+  Course               Course           @relation(fields: [CourseID], references: [CourseID], onDelete: Restrict, onUpdate: Cascade, map: "fk_classes_course")
+  Teacher              Teacher?         @relation(fields: [TeacherID], references: [TeacherID], onDelete: SetNull, onUpdate: Cascade, map: "fk_classes_teacher")
+  Schedules            Schedule[]
+  Enrollments          Enrollment[]
+  Scores               Score[]
+  TargetStudentReqs    StudentRequest[] @relation("TargetClassRequests")
+
+  @@index([CourseID], map: "idx_classes_course")
+  @@index([TeacherID], map: "idx_classes_teacher")
+  @@map("Classes")
+}
+
+model Room {
+  RoomID   BigInt     @id @default(autoincrement()) @map("RoomID")
+  RoomName String     @map("RoomName") @db.VarChar(100)
+  Location String     @map("Location") @db.VarChar(150)
+  RoomType RoomType   @map("RoomType")
+  Capacity Int        @map("Capacity")
+  Status   RoomStatus @default(AVAILABLE) @map("Status")
+
+  // Relations
+  Schedules Schedule[]
+
+  @@unique([Location, RoomName], map: "uq_rooms_location_name")
+  @@map("Rooms")
+}
+
+model Schedule {
+  ScheduleID  BigInt         @id @default(autoincrement()) @map("ScheduleID")
+  ClassID     BigInt         @map("ClassID")
+  RoomID      BigInt?        @map("RoomID")
+  TeacherID   BigInt         @map("TeacherID")
+  StartAt     DateTime       @map("StartAt")
+  EndAt       DateTime       @map("EndAt")
+  SessionType SessionType    @default(REGULAR) @map("SessionType")
+  Status      ScheduleStatus @default(SCHEDULED) @map("Status")
+
+  // Relations
+  Class         Class                 @relation(fields: [ClassID], references: [ClassID], onDelete: Restrict, onUpdate: Cascade, map: "fk_schedules_class")
+  Room          Room?                 @relation(fields: [RoomID], references: [RoomID], onDelete: SetNull, onUpdate: Cascade, map: "fk_schedules_room")
+  Teacher       Teacher               @relation(fields: [TeacherID], references: [TeacherID], onDelete: Restrict, onUpdate: Cascade, map: "fk_schedules_teacher")
+  Attendances   Attendance[]
+  PayrollDetail PayrollDetail?
+  LeaveRequests TeacherLeaveRequest[]
+
+  @@index([ClassID], map: "idx_schedules_class")
+  @@index([RoomID, StartAt, EndAt], map: "idx_schedules_room_time")
+  @@index([TeacherID, StartAt, EndAt], map: "idx_schedules_teacher_time")
+  @@map("Schedules")
+}
+
+model Enrollment {
+  EnrollmentID BigInt           @id @default(autoincrement()) @map("EnrollmentID")
+  StudentID    BigInt           @map("StudentID")
+  ClassID      BigInt           @map("ClassID")
+  EnrolledAt   DateTime         @default(now()) @map("EnrolledAt")
+  Status       EnrollmentStatus @default(PENDING) @map("Status")
+  LeftAt       DateTime?        @map("LeftAt")
+
+  // Relations
+  Student        Student          @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_enrollments_student")
+  Class          Class            @relation(fields: [ClassID], references: [ClassID], onDelete: Restrict, onUpdate: Cascade, map: "fk_enrollments_class")
+  Invoices       Invoice[]
+  Requests       StudentRequest[]
+  RefundRequests RefundRequest[]
+
+  @@index([StudentID], map: "idx_enrollments_student")
+  @@index([ClassID], map: "idx_enrollments_class")
+  @@map("Enrollments")
+}
+
+model Attendance {
+  AttendanceID BigInt           @id @default(autoincrement()) @map("AttendanceID")
+  ScheduleID   BigInt           @map("ScheduleID")
+  StudentID    BigInt           @map("StudentID")
+  Status       AttendanceStatus @map("Status")
+  Note         String?          @map("Note") @db.VarChar(255)
+  MarkedBy     BigInt           @map("MarkedBy")
+  MarkedAt     DateTime         @default(now()) @map("MarkedAt")
+
+  // Relations
+  Schedule Schedule @relation(fields: [ScheduleID], references: [ScheduleID], onDelete: Restrict, onUpdate: Cascade, map: "fk_attendance_schedule")
+  Student  Student  @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_attendance_student")
+  Marker   User     @relation("AttendanceMarker", fields: [MarkedBy], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_attendance_marked_by")
+
+  @@unique([ScheduleID, StudentID], map: "uq_attendance_schedule_student")
+  @@index([StudentID], map: "idx_attendance_student")
+  @@map("Attendance")
+}
+
+model Score {
+  ScoreID        BigInt         @id @default(autoincrement()) @map("ScoreID")
+  ClassID        BigInt         @map("ClassID")
+  StudentID      BigInt         @map("StudentID")
+  AssessmentType AssessmentType @map("AssessmentType")
+  AssessmentName String         @map("AssessmentName") @db.VarChar(150)
+  ScoreValue     Decimal        @map("ScoreValue") @db.Decimal(4, 2)
+  ExamDate       DateTime       @map("ExamDate") @db.Date
+  Comment        String?        @map("Comment") @db.Text
+  GradedBy       BigInt         @map("GradedBy")
+  GradedAt       DateTime       @default(now()) @map("GradedAt")
+
+  // Relations
+  Class   Class   @relation(fields: [ClassID], references: [ClassID], onDelete: Restrict, onUpdate: Cascade, map: "fk_scores_class")
+  Student Student @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_scores_student")
+  Grader  Teacher @relation(fields: [GradedBy], references: [TeacherID], onDelete: Restrict, onUpdate: Cascade, map: "fk_scores_graded_by")
+
+  @@index([ClassID], map: "idx_scores_class")
+  @@index([StudentID], map: "idx_scores_student")
+  @@map("Scores")
+}
+
+// ==========================================
+// NHOM 4: TAI CHINH, LUONG & HOA HONG (5 bang)
+// ==========================================
+
+model Invoice {
+  InvoiceID      BigInt        @id @default(autoincrement()) @map("InvoiceID")
+  StudentID      BigInt        @map("StudentID")
+  CourseID       BigInt        @map("CourseID")
+  EnrollmentID   BigInt?       @map("EnrollmentID")
+  GrossAmount    Decimal       @map("GrossAmount") @db.Decimal(15, 2)
+  DiscountAmount Decimal       @default(0.00) @map("DiscountAmount") @db.Decimal(15, 2)
+  PromoCode      String?       @map("PromoCode") @db.VarChar(50)
+  TotalAmount    Decimal       @map("TotalAmount") @db.Decimal(15, 2)
+  DueDate        DateTime      @map("DueDate") @db.Date
+  Status         InvoiceStatus @default(UNPAID) @map("Status")
+  IssuedAt       DateTime      @default(now()) @map("IssuedAt")
+  SalesID        BigInt?       @map("SalesID")
+
+  // Relations
+  Student        Student         @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_invoices_student")
+  Course         Course          @relation(fields: [CourseID], references: [CourseID], onDelete: Restrict, onUpdate: Cascade, map: "fk_invoices_course")
+  Enrollment     Enrollment?     @relation(fields: [EnrollmentID], references: [EnrollmentID], onDelete: SetNull, onUpdate: Cascade, map: "fk_invoices_enrollment")
+  Sales          User?           @relation("SalesInvoices", fields: [SalesID], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_invoices_sales")
+  Payments       Payment[]
+  RefundRequests RefundRequest[]
+
+  @@index([StudentID], map: "idx_invoices_student")
+  @@index([Status], map: "idx_invoices_status")
+  @@index([SalesID], map: "idx_invoices_sales")
+  @@map("Invoices")
+}
+
+model Commission {
+  CommissionID     BigInt           @id @default(autoincrement()) @map("CommissionID")
+  SalesID          BigInt           @map("SalesID")
+  PeriodMonth      String           @map("PeriodMonth") @db.Char(7)
+  QualifiedRevenue Decimal          @map("QualifiedRevenue") @db.Decimal(15, 2)
+  CommissionRate   Decimal          @map("CommissionRate") @db.Decimal(5, 2)
+  BaseCommission   Decimal          @map("BaseCommission") @db.Decimal(15, 2)
+  AdjustmentAmount Decimal          @default(0.00) @map("AdjustmentAmount") @db.Decimal(15, 2)
+  AdjustmentReason String?          @map("AdjustmentReason") @db.VarChar(500)
+  TotalAmount      Decimal          @map("TotalAmount") @db.Decimal(15, 2)
+  Status           SettlementStatus @default(DRAFT) @map("Status")
+  ApprovedBy       BigInt?          @map("ApprovedBy")
+  ApprovedAt       DateTime?        @map("ApprovedAt")
+  PaidAt           DateTime?        @map("PaidAt")
+
+  // Relations
+  Sales    User      @relation("SalesCommissions", fields: [SalesID], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_commissions_sales")
+  Approver User?     @relation("CommissionApprover", fields: [ApprovedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_commissions_approved_by")
+  Payments Payment[]
+
+  @@unique([SalesID, PeriodMonth], map: "uq_commissions_sales_period")
+  @@map("Commissions")
+}
+
+model Payment {
+  PaymentID       BigInt        @id @default(autoincrement()) @map("PaymentID")
+  InvoiceID       BigInt        @map("InvoiceID")
+  CommissionID    BigInt?       @map("CommissionID")
+  Amount          Decimal       @map("Amount") @db.Decimal(15, 2)
+  Method          PaymentMethod @map("Method")
+  TransactionCode String?       @unique(map: "uq_payments_transaction_code") @map("TransactionCode") @db.VarChar(100)
+  Status          PaymentStatus @default(PENDING) @map("Status")
+  ConfirmedBy     BigInt?       @map("ConfirmedBy")
+  PaidAt          DateTime?     @map("PaidAt")
+  CreatedAt       DateTime      @default(now()) @map("CreatedAt")
+
+  // Relations
+  Invoice    Invoice     @relation(fields: [InvoiceID], references: [InvoiceID], onDelete: Restrict, onUpdate: Cascade, map: "fk_payments_invoice")
+  Commission Commission? @relation(fields: [CommissionID], references: [CommissionID], onDelete: SetNull, onUpdate: Cascade, map: "fk_payments_commission")
+  Confirmer  User?       @relation("PaymentConfirmer", fields: [ConfirmedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_payments_confirmed_by")
+
+  @@index([InvoiceID], map: "idx_payments_invoice")
+  @@index([CommissionID], map: "idx_payments_commission")
+  @@index([Status], map: "idx_payments_status")
+  @@map("Payments")
+}
+
+model Payroll {
+  PayrollID        BigInt           @id @default(autoincrement()) @map("PayrollID")
+  TeacherID        BigInt           @map("TeacherID")
+  PeriodMonth      String           @map("PeriodMonth") @db.Char(7)
+  TotalHours       Decimal          @map("TotalHours") @db.Decimal(8, 2)
+  BaseAmount       Decimal          @map("BaseAmount") @db.Decimal(15, 2)
+  AdjustmentAmount Decimal          @default(0.00) @map("AdjustmentAmount") @db.Decimal(15, 2)
+  AdjustmentReason String?          @map("AdjustmentReason") @db.VarChar(500)
+  TotalAmount      Decimal          @map("TotalAmount") @db.Decimal(15, 2)
+  Status           SettlementStatus @default(DRAFT) @map("Status")
+  ApprovedBy       BigInt?          @map("ApprovedBy")
+  ApprovedAt       DateTime?        @map("ApprovedAt")
+  PaidAt           DateTime?        @map("PaidAt")
+
+  // Relations
+  Teacher  Teacher         @relation(fields: [TeacherID], references: [TeacherID], onDelete: Restrict, onUpdate: Cascade, map: "fk_payroll_teacher")
+  Approver User?           @relation("PayrollApprover", fields: [ApprovedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_payroll_approved_by")
+  Details  PayrollDetail[]
+
+  @@unique([TeacherID, PeriodMonth], map: "uq_payroll_teacher_period")
+  @@map("Payroll")
+}
+
+model PayrollDetail {
+  PayrollDetailID   BigInt  @id @default(autoincrement()) @map("PayrollDetailID")
+  PayrollID         BigInt  @map("PayrollID")
+  ScheduleID        BigInt  @unique(map: "uq_payroll_details_schedule") @map("ScheduleID")
+  TeachingHours     Decimal @map("TeachingHours") @db.Decimal(6, 2)
+  AppliedHourlyRate Decimal @map("AppliedHourlyRate") @db.Decimal(15, 2)
+  Amount            Decimal @map("Amount") @db.Decimal(15, 2)
+  Note              String? @map("Note") @db.VarChar(255)
+
+  // Relations
+  Payroll  Payroll  @relation(fields: [PayrollID], references: [PayrollID], onDelete: Restrict, onUpdate: Cascade, map: "fk_payroll_details_payroll")
+  Schedule Schedule @relation(fields: [ScheduleID], references: [ScheduleID], onDelete: Restrict, onUpdate: Cascade, map: "fk_payroll_details_schedule")
+
+  @@index([PayrollID], map: "idx_payroll_details_payroll")
+  @@map("Payroll_Details")
+}
+
+// ==========================================
+// NHOM 5: BANG PHU TRO (6 bang)
+// ==========================================
+
+model SystemSetting {
+  SettingID    BigInt          @id @default(autoincrement()) @map("SettingID")
+  SettingKey   String          @unique(map: "uq_system_settings_key") @map("SettingKey") @db.VarChar(100)
+  SettingValue String          @map("SettingValue") @db.Text
+  DataType     SettingDataType @default(STRING) @map("DataType")
+  Category     String          @map("Category") @db.VarChar(50)
+  Description  String?         @map("Description") @db.VarChar(255)
+  UpdatedBy    BigInt?         @map("UpdatedBy")
+  UpdatedAt    DateTime        @default(now()) @updatedAt @map("UpdatedAt")
+
+  // Relations
+  Updater User? @relation("SettingUpdater", fields: [UpdatedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_system_settings_updated_by")
+
+  @@map("System_Settings")
+}
+
+model AuditLog {
+  AuditLogID BigInt   @id @default(autoincrement()) @map("AuditLogID")
+  UserID     BigInt?  @map("UserID")
+  Action     String   @map("Action") @db.VarChar(100)
+  EntityName String   @map("EntityName") @db.VarChar(100)
+  EntityID   BigInt?  @map("EntityID")
+  OldValues  Json?    @map("OldValues")
+  NewValues  Json?    @map("NewValues")
+  IpAddress  String?  @map("IpAddress") @db.VarChar(45)
+  UserAgent  String?  @map("UserAgent") @db.VarChar(255)
+  CreatedAt  DateTime @default(now()) @map("CreatedAt")
+
+  // Relations
+  User User? @relation(fields: [UserID], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_audit_logs_user")
+
+  @@index([EntityName, EntityID], map: "idx_audit_logs_entity")
+  @@index([UserID], map: "idx_audit_logs_user")
+  @@index([CreatedAt], map: "idx_audit_logs_created_at")
+  @@map("Audit_Logs")
+}
+
+model StudentRequest {
+  RequestID     BigInt             @id @default(autoincrement()) @map("RequestID")
+  StudentID     BigInt             @map("StudentID")
+  SubmittedBy   BigInt             @map("SubmittedBy")
+  EnrollmentID  BigInt?            @map("EnrollmentID")
+  RequestType   StudentRequestType @map("RequestType")
+  TargetClassID BigInt?            @map("TargetClassID")
+  Reason        String             @map("Reason") @db.Text
+  EffectiveDate DateTime?          @map("EffectiveDate") @db.Date
+  Status        RequestStatus      @default(PENDING) @map("Status")
+  ReviewedBy    BigInt?            @map("ReviewedBy")
+  ReviewNote    String?            @map("ReviewNote") @db.Text
+  ReviewedAt    DateTime?          @map("ReviewedAt")
+  CreatedAt     DateTime           @default(now()) @map("CreatedAt")
+
+  // Relations
+  Student     Student     @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_student_requests_student")
+  Submitter   User        @relation("StudentRequestSubmitter", fields: [SubmittedBy], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_student_requests_submitted_by")
+  Enrollment  Enrollment? @relation(fields: [EnrollmentID], references: [EnrollmentID], onDelete: SetNull, onUpdate: Cascade, map: "fk_student_requests_enrollment")
+  TargetClass Class?      @relation("TargetClassRequests", fields: [TargetClassID], references: [ClassID], onDelete: SetNull, onUpdate: Cascade, map: "fk_student_requests_target_class")
+  Reviewer    User?       @relation("StudentRequestReviewer", fields: [ReviewedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_student_requests_reviewed_by")
+
+  @@index([StudentID], map: "idx_student_requests_student")
+  @@index([Status], map: "idx_student_requests_status")
+  @@map("Student_Requests")
+}
+
+model TeacherLeaveRequest {
+  LeaveRequestID      BigInt                  @id @default(autoincrement()) @map("LeaveRequestID")
+  TeacherID           BigInt                  @map("TeacherID")
+  ScheduleID          BigInt                  @map("ScheduleID")
+  RequestType         TeacherLeaveRequestType @map("RequestType")
+  ProposedStartAt     DateTime?               @map("ProposedStartAt")
+  ProposedEndAt       DateTime?               @map("ProposedEndAt")
+  SubstituteTeacherID BigInt?                 @map("SubstituteTeacherID")
+  Reason              String                  @map("Reason") @db.Text
+  Status              RequestStatus           @default(PENDING) @map("Status")
+  ReviewedBy          BigInt?                 @map("ReviewedBy")
+  ReviewNote          String?                 @map("ReviewNote") @db.Text
+  ReviewedAt          DateTime?               @map("ReviewedAt")
+  CreatedAt           DateTime                @default(now()) @map("CreatedAt")
+
+  // Relations
+  Teacher           Teacher  @relation("LeaveTeacher", fields: [TeacherID], references: [TeacherID], onDelete: Restrict, onUpdate: Cascade, map: "fk_teacher_leave_teacher")
+  Schedule          Schedule @relation(fields: [ScheduleID], references: [ScheduleID], onDelete: Restrict, onUpdate: Cascade, map: "fk_teacher_leave_schedule")
+  SubstituteTeacher Teacher? @relation("SubstituteTeacher", fields: [SubstituteTeacherID], references: [TeacherID], onDelete: SetNull, onUpdate: Cascade, map: "fk_teacher_leave_substitute")
+  Reviewer          User?    @relation("TeacherLeaveReviewer", fields: [ReviewedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_teacher_leave_reviewed_by")
+
+  @@index([TeacherID], map: "idx_teacher_leave_teacher")
+  @@index([ScheduleID], map: "idx_teacher_leave_schedule")
+  @@index([Status], map: "idx_teacher_leave_status")
+  @@map("Teacher_Leave_Requests")
+}
+
+model RefundRequest {
+  RefundRequestID   BigInt              @id @default(autoincrement()) @map("RefundRequestID")
+  InvoiceID         BigInt              @map("InvoiceID")
+  StudentID         BigInt              @map("StudentID")
+  EnrollmentID      BigInt?             @map("EnrollmentID")
+  TotalSessions     Int                 @map("TotalSessions")
+  CompletedSessions Int                 @map("CompletedSessions")
+  RemainingSessions Int                 @map("RemainingSessions")
+  RequestedAmount   Decimal             @map("RequestedAmount") @db.Decimal(15, 2)
+  ApprovedAmount    Decimal?            @map("ApprovedAmount") @db.Decimal(15, 2)
+  Reason            String              @map("Reason") @db.Text
+  Status            RefundRequestStatus @default(PENDING) @map("Status")
+  RequestedBy       BigInt              @map("RequestedBy")
+  ProcessedBy       BigInt?             @map("ProcessedBy")
+  ProcessNote       String?             @map("ProcessNote") @db.Text
+  ProcessedAt       DateTime?           @map("ProcessedAt")
+  CreatedAt         DateTime            @default(now()) @map("CreatedAt")
+
+  // Relations
+  Invoice    Invoice     @relation(fields: [InvoiceID], references: [InvoiceID], onDelete: Restrict, onUpdate: Cascade, map: "fk_refund_requests_invoice")
+  Student    Student     @relation(fields: [StudentID], references: [StudentID], onDelete: Restrict, onUpdate: Cascade, map: "fk_refund_requests_student")
+  Enrollment Enrollment? @relation(fields: [EnrollmentID], references: [EnrollmentID], onDelete: SetNull, onUpdate: Cascade, map: "fk_refund_requests_enrollment")
+  Requester  User        @relation("RefundRequester", fields: [RequestedBy], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_refund_requests_requested_by")
+  Processor  User?       @relation("RefundProcessor", fields: [ProcessedBy], references: [UserID], onDelete: SetNull, onUpdate: Cascade, map: "fk_refund_requests_processed_by")
+
+  @@index([InvoiceID], map: "idx_refund_requests_invoice")
+  @@index([StudentID], map: "idx_refund_requests_student")
+  @@index([Status], map: "idx_refund_requests_status")
+  @@map("Refund_Requests")
+}
+
+model Notification {
+  NotificationID BigInt              @id @default(autoincrement()) @map("NotificationID")
+  UserID         BigInt              @map("UserID")
+  Channel        NotificationChannel @default(IN_APP) @map("Channel")
+  Title          String              @map("Title") @db.VarChar(200)
+  Message        String              @map("Message") @db.Text
+  RelatedEntity  String?             @map("RelatedEntity") @db.VarChar(100)
+  RelatedID      BigInt?             @map("RelatedID")
+  Status         NotificationStatus  @default(SENT) @map("Status")
+  IsRead         Boolean             @default(false) @map("IsRead")
+  SentAt         DateTime            @default(now()) @map("SentAt")
+  ReadAt         DateTime?           @map("ReadAt")
+
+  // Relations
+  User User @relation(fields: [UserID], references: [UserID], onDelete: Restrict, onUpdate: Cascade, map: "fk_notifications_user")
+
+  @@index([UserID, IsRead], map: "idx_notifications_user_read")
+  @@index([Channel], map: "idx_notifications_channel")
+  @@map("Notifications")
+}
